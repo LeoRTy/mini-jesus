@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 720">
+  <defs>
+    <radialGradient id="skin" cx=".42" cy=".38" r=".75">
+      <stop offset="0" stop-color="#fbe0c2"/><stop offset=".7" stop-color="#f1c9a0"/><stop offset="1" stop-color="#e2ae80"/>
+    </radialGradient>
+    <radialGradient id="skinS" cx=".4" cy=".35" r=".8">
+      <stop offset="0" stop-color="#f9dcbc"/><stop offset="1" stop-color="#e0aa7c"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a5634"/><stop offset=".6" stop-color="#714225"/><stop offset="1" stop-color="#5c3319"/>
+    </linearGradient>
+    <linearGradient id="beard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6e4024"/><stop offset="1" stop-color="#4f2b15"/>
+    </linearGradient>
+    <linearGradient id="robe" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e4ded3"/><stop offset=".35" stop-color="#fbfaf6"/><stop offset=".6" stop-color="#ffffff"/><stop offset="1" stop-color="#d9d1c3"/>
+    </linearGradient>
+    <linearGradient id="sash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d4463e"/><stop offset=".5" stop-color="#bb3029"/><stop offset="1" stop-color="#97201b"/>
+    </linearGradient>
+    <linearGradient id="sandal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a5634"/><stop offset="1" stop-color="#5a3318"/>
+    </linearGradient>
+    <pattern id="weave" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 3h6M3 0v6" stroke="#000" stroke-opacity=".018" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- sombra no chão -->
+  <ellipse cx="200" cy="702" rx="120" ry="12" fill="#000" opacity=".18"/>
+
+  <!-- pés e sandálias -->
+  <g>
+    <path d="M128 694 c-6 -2 -8 -10 -4 -16 l64 0 c4 6 2 14 -4 16 z" fill="url(#sandal)"/>
+    <path d="M216 694 c-6 -2 -8 -10 -4 -16 l64 0 c4 6 2 14 -4 16 z" fill="url(#sandal)"/>
+    <path d="M132 680 c0 -30 14 -46 28 -46 s28 16 28 46 z" fill="url(#skinS)"/>
+    <path d="M216 680 c0 -30 14 -46 28 -46 s28 16 28 46 z" fill="url(#skinS)"/>
+    <g fill="#f6d2ad"><circle cx="140" cy="676" r="5"/><circle cx="150" cy="678" r="5"/><circle cx="160" cy="679" r="5"/><circle cx="170" cy="678" r="5"/><circle cx="180" cy="676" r="5"/>
+      <circle cx="224" cy="676" r="5"/><circle cx="234" cy="678" r="5"/><circle cx="244" cy="679" r="5"/><circle cx="254" cy="678" r="5"/><circle cx="264" cy="676" r="5"/></g>
+    <path d="M134 664 q26 -12 52 0" stroke="#6e4024" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M218 664 q26 -12 52 0" stroke="#6e4024" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M140 648 q20 -8 40 0" stroke="#6e4024" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M224 648 q20 -8 40 0" stroke="#6e4024" stroke-width="7" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <!-- braços (mangas) atrás do corpo -->
+  <path d="M110 352 C 82 380, 66 440, 62 500 C 70 516, 98 518, 110 506 C 112 460, 120 420, 136 392 Z" fill="url(#robe)"/>
+  <path d="M290 352 C 318 380, 334 440, 338 500 C 330 516, 302 518, 290 506 C 288 460, 280 420, 264 392 Z" fill="url(#robe)"/>
+
+  <!-- túnica -->
+  <path d="M112 340 C 96 360, 104 420, 106 470 C 104 540, 100 600, 104 650 C 150 664, 250 664, 296 650 C 300 600, 296 540, 294 470 C 296 420, 304 360, 288 340 C 260 318, 140 318, 112 340 Z" fill="url(#robe)"/>
+  <path d="M112 340 C 96 360, 104 420, 106 470 C 104 540, 100 600, 104 650 C 150 664, 250 664, 296 650 C 300 600, 296 540, 294 470 C 296 420, 304 360, 288 340 C 260 318, 140 318, 112 340 Z" fill="url(#weave)"/>
+  <g stroke="#cfc6b6" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".8">
+    <path d="M170 520 C 168 570, 166 610, 168 656"/><path d="M232 520 C 234 570, 236 610, 234 656"/><path d="M200 540 L 200 660"/>
+  </g>
+  <path d="M104 650 C 150 664, 250 664, 296 650" stroke="#d2c9ba" stroke-width="4" fill="none"/>
+
+  <!-- mãos -->
+  <g>
+    <path d="M66 500 c-10 14 -8 40 10 46 c18 6 36 -6 36 -26 c0 -12 -6 -22 -14 -26 z" fill="url(#skinS)"/>
+    <path d="M334 500 c10 14 8 40 -10 46 c-18 6 -36 -6 -36 -26 c0 -12 6 -22 14 -26 z" fill="url(#skinS)"/>
+    <g stroke="#d99c6e" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".8">
+      <path d="M80 524 q8 2 16 -2 M78 534 q9 3 18 -2"/><path d="M320 524 q-8 2 -16 -2 M322 534 q-9 3 -18 -2"/>
+    </g>
+  </g>
+
+  <!-- faixa vermelha: do ombro esquerdo até o quadril direito, caindo do lado -->
+  <path d="M118 338 C 150 330, 170 336, 182 348 C 222 392, 258 428, 290 462 L 288 506 C 246 476, 196 430, 150 390 C 132 374, 118 358, 118 338 Z" fill="url(#sash)"/>
+  <path d="M276 456 C 294 472, 300 500, 298 540 C 296 570, 290 596, 280 610 C 270 596, 266 570, 266 540 C 266 512, 262 490, 256 476 Z" fill="#a8241e"/>
+  <g stroke="#e86a5f" stroke-width="2.4" fill="none" opacity=".55" stroke-linecap="round">
+    <path d="M140 350 C 190 380, 240 430, 290 476"/><path d="M150 372 C 196 404, 238 444, 286 490"/>
+  </g>
+
+  <!-- cabelo de trás -->
+  <path d="M100 190 C 96 110, 150 82, 200 82 C 250 82, 304 110, 300 190 C 302 240, 316 280, 330 312 C 320 334, 296 340, 280 330 C 268 336, 250 320, 240 300 L 160 300 C 150 320, 132 336, 120 330 C 104 340, 80 334, 70 312 C 84 280, 98 240, 100 190 Z" fill="url(#hair)"/>
+  <!-- cachos nas pontas -->
+  <g fill="#5c3319">
+    <circle cx="84" cy="314" r="14"/><circle cx="108" cy="326" r="12"/><circle cx="292" cy="326" r="12"/><circle cx="316" cy="314" r="14"/>
+  </g>
+  <g fill="#6e4024">
+    <circle cx="80" cy="306" r="9"/><circle cx="104" cy="320" r="8"/><circle cx="296" cy="320" r="8"/><circle cx="320" cy="306" r="9"/>
+  </g>
+
+  <!-- pescoço -->
+  <rect x="178" y="300" width="44" height="40" rx="14" fill="#e6b588"/>
+
+  <!-- orelhas -->
+  <ellipse cx="110" cy="226" rx="17" ry="23" fill="url(#skinS)"/>
+  <ellipse cx="290" cy="226" rx="17" ry="23" fill="url(#skinS)"/>
+  <ellipse cx="112" cy="227" rx="7" ry="11" fill="#dfa477" opacity=".7"/>
+  <ellipse cx="288" cy="227" rx="7" ry="11" fill="#dfa477" opacity=".7"/>
+
+  <!-- rosto -->
+  <path d="M118 210 C 118 150, 158 122, 200 122 C 242 122, 282 150, 282 210 C 282 270, 246 306, 200 306 C 154 306, 118 270, 118 210 Z" fill="url(#skin)"/>
+
+  <!-- franja repartida no meio -->
+  <path d="M112 200 C 106 140, 140 100, 200 98 C 196 120, 170 140, 150 150 C 134 160, 124 178, 118 214 Z" fill="url(#hair)"/>
+  <path d="M288 200 C 294 140, 260 100, 200 98 C 204 120, 230 140, 250 150 C 266 160, 276 178, 282 214 Z" fill="url(#hair)"/>
+  <g stroke="#9c6a44" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7">
+    <path d="M190 108 C 170 128, 146 140, 128 170"/><path d="M210 108 C 230 128, 254 140, 272 170"/>
+    <path d="M96 230 C 92 260, 90 286, 84 300"/><path d="M304 230 C 308 260, 310 286, 316 300"/>
+  </g>
+
+  <!-- barba -->
+  <path d="M122 232 C 124 290, 160 330, 200 332 C 240 330, 276 290, 278 232 C 268 252, 254 262, 242 262 C 232 286, 168 286, 158 262 C 146 262, 132 252, 122 232 Z" fill="url(#beard)"/>
+  <g stroke="#3f2210" stroke-width="2" fill="none" opacity=".35" stroke-linecap="round">
+    <path d="M150 290 q6 12 4 22"/><path d="M176 300 q4 12 2 22"/><path d="M224 300 q-4 12 -2 22"/><path d="M250 290 q-6 12 -4 22"/><path d="M200 304 v20"/>
+  </g>
+  <!-- bigode -->
+  <path d="M160 258 C 172 244, 192 246, 200 254 C 208 246, 228 244, 240 258 C 228 266, 212 264, 200 262 C 188 264, 172 266, 160 258 Z" fill="#5c3319"/>
+  <!-- boca sorrindo -->
+  <path d="M180 268 Q200 290 220 268 Q200 276 180 268 Z" fill="#a8493a"/>
+  <path d="M184 270 Q200 280 216 270 Q200 274 184 270 Z" fill="#fff" opacity=".9"/>
+
+  <!-- nariz -->
+  <ellipse cx="200" cy="238" rx="11" ry="9" fill="#ebb88c"/>
+  <ellipse cx="197" cy="235" rx="4" ry="3" fill="#fde6cc" opacity=".8"/>
+
+  <!-- olhos redondinhos -->
+  <ellipse cx="166" cy="208" rx="10" ry="12" fill="#24150b"/>
+  <ellipse cx="234" cy="208" rx="10" ry="12" fill="#24150b"/>
+  <circle cx="169" cy="203" r="3.4" fill="#fff"/>
+  <circle cx="237" cy="203" r="3.4" fill="#fff"/>
+  <!-- sobrancelhas suaves -->
+  <path d="M150 184 q14 -8 30 -2" stroke="#6e4024" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M220 182 q16 -6 30 2" stroke="#6e4024" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <!-- bochechas -->
+  <ellipse cx="146" cy="240" rx="13" ry="7" fill="#f0a08a" opacity=".35"/>
+  <ellipse cx="254" cy="240" rx="13" ry="7" fill="#f0a08a" opacity=".35"/>
+</svg>
