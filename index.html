@@ -7,12 +7,6 @@
 <title>Mini Jesus · LRT Soluções 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:ital,wght@0,700;1,600&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
-<script type="importmap">
-{ "imports": {
-  "three": "./vendor/three/three.module.min.js",
-  "three/addons/": "./vendor/three/addons/"
-} }
-</script>
 <style>
   :root { --navy:#0f1f45; --gold:#e9c574; --cream:#fff6df; --green:#0f7a5c; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -106,7 +100,9 @@
 </div>
 
 <script type="module">
-import * as THREE from 'three';
+import * as THREE from './vendor/three/three.module.min.js';
+import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from './vendor/three/addons/utils/SkeletonUtils.js';
 
 const STORE_URL = 'https://www.instagram.com/lrtsolucoes3d/';
 const $ = id => document.getElementById(id);
@@ -161,15 +157,8 @@ const doveTex = canvasTex(256, 256, (g) => {
   g.beginPath(); g.moveTo(-14, 2); g.bezierCurveTo(-40, -60, -10, -105, 18, -118); g.bezierCurveTo(10, -80, 22, -40, 20, 4); g.fill(); // asa
   g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(48, -7, 2.6, 0, Math.PI*2); g.fill(); // olho
 });
-function loadImg(src, w, h) {
-  return new Promise(res => {
-    const img = new Image();
-    img.onload = () => res(canvasTex(w, h, (g, W, H) => g.drawImage(img, 0, 0, W, H)));
-    img.src = src;
-  });
-}
-const loadJesus = () => Promise.all([loadImg('assets/jesus-corpo.svg', 512, 922), loadImg('assets/pe.svg', 128, 128)])
-  .then(([body, foot]) => ({ body, foot }));
+let gltfPromise = null;
+const loadJesus = () => gltfPromise || (gltfPromise = new GLTFLoader().loadAsync('assets/jesus.glb'));
 
 /* ---------- som suave de sinos ---------- */
 let actx;
@@ -189,95 +178,112 @@ function chime() {
   } catch (e) {}
 }
 
-/* ---------- cena (unidades: largura do cartão = 1) ---------- */
-const WALK = 3.4;          // segundos andando até o cartão
-const HOP = 0.6;           // pulinho para subir no cartão
-const ARRIVE = WALK + HOP; // quando começa o milagre
-function buildMiracle(tex) {
+/* ---------- cena (unidades: largura do cartão = 1, z para cima) ---------- */
+const WALK = 4.2;          // segundos andando até o cartão
+const TURN = 0.7;          // vira de frente para quem olha
+const ARRIVE = WALK + TURN; // quando começa o milagre
+const WAVE_AT = 1.3;       // segundos depois do milagre em que ele acena
+function buildMiracle(gltf) {
   const root = new THREE.Group();
   const additive = (map, opacity = 1) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t*t*(3 - 2*t);
   const clamp = t => Math.min(1, Math.max(0, t));
+  const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
-  const base = new THREE.Group(); base.position.set(0, -0.1, 0); base.scale.setScalar(0.66); root.add(base);
+  const base = new THREE.Group(); base.position.set(0, -0.08, 0); root.add(base);
+
+  // luzes
+  const hemi = new THREE.HemisphereLight(0xfff4e0, 0x3a3550, 2.2); hemi.position.set(0, 0, 1); hemi.up.set(0, 0, 1);
+  const key = new THREE.DirectionalLight(0xffefd6, 1.6); key.position.set(-0.6, -1.2, 1.6);
+  const holy = new THREE.PointLight(0xffd88a, 0, 2.5, 1.2); holy.position.set(0, -0.15, 0.9);
+  base.add(hemi, key, key.target, holy);
 
   // luz no cartão
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), additive(glowTex, 0)); glow.position.z = 0.004; base.add(glow);
   const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), additive(ringTex, 0)); r.position.z = 0.006; base.add(r); return r; });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 1.7, 48, 1, true), additive(beamTex, 0)); beam.rotation.x = Math.PI/2; beam.position.z = 0.85; base.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 1.6, 48, 1, true), additive(beamTex, 0)); beam.rotation.x = Math.PI/2; beam.position.z = 0.8; beam.renderOrder = 6; base.add(beam);
 
   // pegadas douradas
-  const prints = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.13), additive(glowTex, 0)); m.position.z = 0.003; base.add(m); return { m, born: -99 }; });
+  const prints = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.09), additive(glowTex, 0)); m.position.z = 0.003; base.add(m); return { m, born: -99 }; });
   let pi = 0;
-  const stamp = (x, y, t) => { const p = prints[pi++ % prints.length]; p.m.position.x = x; p.m.position.y = y; p.born = t; };
+  const stamp = (x, y, t) => { const p = prints[pi++ % prints.length]; p.m.position.set(x, y, 0.003); p.born = t; };
 
-  // Jesus: walker anda pela mesa; stand inclina de frente para a câmera
-  const H = 0.92, W = H * 400/720, u = H / 720;
+  // Jesus 3D (modelo do Meshy: em pé no eixo y, 1 m de altura, pés na origem)
+  const H = 0.62;                                   // altura em larguras de cartão
   const walker = new THREE.Group(); base.add(walker);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
-  shadow.scale.set(1, 0.45, 1); shadow.position.z = 0.002; walker.add(shadow);
-  const stand = new THREE.Group(); stand.rotation.x = 1.2; walker.add(stand);
-  const rays = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), additive(raysTex, 0)); rays.position.set(0, H*0.62, -0.03); rays.renderOrder = 1; stand.add(rays);
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), additive(glowTex, 0)); halo.position.set(0, H*0.74, -0.02); halo.renderOrder = 2; stand.add(halo);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+  shadow.scale.set(1, 0.7, 1); shadow.position.z = 0.002; walker.add(shadow);
+  // quando o celular está bem em cima do cartão, ele inclina um pouco para quem olha (senão só se vê o topo da cabeça)
+  const leanYaw = new THREE.Group(), leanTilt = new THREE.Group(), unYaw = new THREE.Group();
+  walker.add(leanYaw); leanYaw.add(leanTilt); leanTilt.add(unYaw);
+  const yaw = new THREE.Group(); unYaw.add(yaw);     // para onde ele olha (gira em volta do eixo z)
+  const lift = new THREE.Group(); yaw.add(lift);     // flutua um pouquinho na luz
+  const model = SkeletonUtils.clone(gltf.scene);
+  model.rotation.x = Math.PI / 2;                    // y para cima vira z para cima; frente fica em -y
+  model.scale.setScalar(H);
+  lift.add(model);
+  const mats = [];
+  model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.renderOrder = 4; mats.push(o.material); o.material.emissive = new THREE.Color(0xffd27a); o.material.emissiveIntensity = 0; } });
 
-  const lift = new THREE.Group(); stand.add(lift);            // sobe ao ser iluminado
-  const pivot = new THREE.Group(); lift.add(pivot);           // balanço do corpo ao andar
-  const bGeo = new THREE.PlaneGeometry(W, H); bGeo.translate(0, H/2, 0);
-  const bMat = new THREE.MeshBasicMaterial({ map: tex.body, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const body = new THREE.Mesh(bGeo, bMat); body.renderOrder = 10; pivot.add(body);
-  const aura = new THREE.Mesh(bGeo, additive(tex.body, 0)); aura.scale.setScalar(1.04); aura.position.z = -0.005; aura.renderOrder = 3; pivot.add(aura);
-  const fGeo = new THREE.PlaneGeometry(70*u, 70*u);
-  const feet = [-43, 41].map(dx => {
-    const m = new THREE.Mesh(fGeo, new THREE.MeshBasicMaterial({ map: tex.foot, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-    m.renderOrder = 9; m.position.set(dx*u, 57*u, -0.003); lift.add(m); return { m, x: dx*u, y: 57*u };
-  });
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = n => gltf.animations.find(a => a.name === n);
+  const walkA = mixer.clipAction(clip('Walking'));
+  const waveA = mixer.clipAction(clip('Big_Wave_Hello')); waveA.setLoop(THREE.LoopOnce); waveA.clampWhenFinished = true;
+  walkA.timeScale = 1.15;
+  const CYCLE = clip('Walking').duration / walkA.timeScale;
+
+  // halo e raios atrás da cabeça (sempre virados para a câmera)
+  const spriteMat = (map, size) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.set(size, size, 1); sp.renderOrder = 5; return sp; };
+  const rays = spriteMat(raysTex, 0.85); rays.position.z = H * 0.66; unYaw.add(rays);
+  const halo = spriteMat(glowTex, 0.42); halo.position.z = H * 0.8; unYaw.add(halo);
 
   // brilhos subindo
   const N = 220, pos = new Float32Array(N*3), seeds = [];
-  for (let i = 0; i < N; i++) seeds.push({ a: Math.random()*Math.PI*2, r: 0.12 + Math.random()*0.42, s: 0.15 + Math.random()*0.35, o: Math.random(), w: (Math.random() - .5) * 1.4 });
+  for (let i = 0; i < N; i++) seeds.push({ a: Math.random()*Math.PI*2, r: 0.12 + Math.random()*0.4, s: 0.15 + Math.random()*0.35, o: Math.random(), w: (Math.random() - .5) * 1.4 });
   const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const pMat = new THREE.PointsMaterial({ map: sparkTex, size: 0.045, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  base.add(new THREE.Points(pGeo, pMat));
+  const pMat = new THREE.PointsMaterial({ map: sparkTex, size: 0.04, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const pts = new THREE.Points(pGeo, pMat); pts.renderOrder = 7; base.add(pts);
 
   // pombas
   const doves = [0, 1, 2, 3].map(i => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: doveTex, transparent: true, opacity: 0, depthWrite: false }));
-    sp.scale.set(0.2, 0.2, 1); base.add(sp);
+    sp.scale.set(0.18, 0.18, 1); sp.renderOrder = 8; base.add(sp);
     return { s: sp, dir: i % 2 ? 1 : -1, delay: i * 0.45, lane: i };
   });
 
-  const START_X = -1.25;
-  let lastSin = 0;
+  const START_X = -1.35;
+  let lastT = 0, waved = false, arrived = false, stepN = 0, camYaw = 0, camTilt = 0;
+
+  function reset() {
+    mixer.stopAllAction(); waved = false; arrived = false; stepN = 0; lastT = 0;
+    walkA.reset().play(); yaw.rotation.z = Math.PI / 2;
+  }
+  reset();
 
   function update(t) {
-    /* 1) entra pela lateral e anda até o cartão */
+    if (t < lastT) reset();
+    const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+
+    /* 1) entra pela lateral e anda até o cartão, de lado para a câmera */
     const p = clamp(t / WALK);
-    const f = p < 0.85 ? p / 0.85 * 0.92 : 0.92 + 0.08 * ease((p - 0.85) / 0.15);
+    const f = p < 0.88 ? p / 0.88 * 0.94 : 0.94 + 0.06 * ease((p - 0.88) / 0.12);
     const x = START_X * (1 - f);
     walker.position.x = x;
-    const walking = t < WALK;
-    const ph = t * Math.PI * 2 * 1.7;
-    const sn = walking ? Math.sin(ph) : 0;
-    const appear = ease(t / 0.35);
-    bMat.opacity = appear; feet.forEach(f => f.m.material.opacity = appear);
-    shadow.material.opacity = 0.28 * appear;
+    if (t < WALK) {
+      yaw.rotation.z = Math.PI / 2;                      // frente apontando para +x
+      const n = Math.floor(t / (CYCLE / 2));
+      if (n > stepN) { stepN = n; stamp(x + 0.02, n % 2 ? 0.035 : -0.035, t); }
+    }
+    prints.forEach(pr => { const k = (t - pr.born) / 1.8; pr.m.material.opacity = k >= 0 && k < 1 ? (1 - k) * 0.8 : 0; });
 
-    feet[0].m.position.y = feet[0].y + Math.max(0, sn) * 0.07*H;
-    feet[1].m.position.y = feet[1].y + Math.max(0, -sn) * 0.07*H;
-    feet[0].m.position.x = feet[0].x + (walking ? Math.cos(ph) * 0.02*H : 0);
-    feet[1].m.position.x = feet[1].x - (walking ? Math.cos(ph) * 0.02*H : 0);
-    pivot.position.y = walking ? Math.abs(Math.sin(ph)) * 0.03*H : 0;
-    pivot.rotation.z = walking ? Math.sin(ph) * 0.07 : pivot.rotation.z * 0.9;
-    if (walking && Math.sign(sn) !== Math.sign(lastSin) && Math.abs(sn) < 0.5) stamp(x + (sn > 0 ? feet[1].x : feet[0].x), -0.02, t);
-    lastSin = sn;
-    prints.forEach(pr => { const k = (t - pr.born) / 1.6; pr.m.material.opacity = k >= 0 && k < 1 ? (1 - k) * 0.85 : 0; });
-
-    /* 2) pulinho para subir no cartão */
-    const hk = clamp((t - WALK) / HOP);
-    walker.position.z = t > WALK && t < ARRIVE ? Math.sin(Math.PI * hk) * 0.14 : 0;
+    /* 2) chega, para e vira de frente para quem olha */
+    if (t >= WALK && !arrived) { arrived = true; waveA.reset().play(); waveA.paused = true; walkA.crossFadeTo(waveA, 0.45, false); }   // fica parado na pose inicial do aceno
+    if (t >= WALK) yaw.rotation.z = lerpAng(yaw.rotation.z, camYaw, Math.min(1, dt * 4));
 
     /* 3) o milagre */
     const m = t - ARRIVE;
+    if (m > WAVE_AT && !waved) { waved = true; waveA.paused = false; }   // acena e termina de frente, parado
+
     const e0 = ease(m / 0.8);
     glow.material.opacity = e0 * (0.75 + 0.2*Math.sin(t*2.2)); glow.scale.setScalar(0.6 + 0.4*e0);
     rings.forEach((r, i) => {
@@ -285,37 +291,49 @@ function buildMiracle(tex) {
       r.visible = m > i*0.7; r.scale.setScalar(0.25 + k*1.1); r.material.opacity = (1 - k) * 0.8 * e0;
     });
     const eb = ease(m / 1.0);
-    beam.material.opacity = eb * (m < 2.6 ? 1 : Math.max(0.25, 1 - (m - 2.6)*0.4));
-    beam.scale.set(1, Math.max(eb, 0.001), 1); beam.position.z = 1.7 - 0.85*eb;
+    beam.material.opacity = eb * (m < 2.2 ? 0.6 : Math.max(0.15, 0.6 - (m - 2.2)*0.3));
+    beam.scale.set(1, Math.max(eb, 0.001), 1); beam.position.z = 1.6 - 0.8*eb;
     beamTex.offset.y = -t * 0.25;
 
-    aura.material.opacity = ease((m - 0.6) / 0.6) * (1 - ease((m - 1.6) / 1.4)) * 0.9;
-    lift.position.y = ease((m - 0.8) / 1.6) * 0.07 + (m > 0.8 ? Math.sin(t * 1.6) * 0.012 : 0);
-    rays.material.opacity = ease((m - 0.8) / 1.2) * 0.38; rays.rotation.z = t * 0.18;
-    halo.material.opacity = ease((m - 1) / 1) * (0.4 + 0.12*Math.sin(t*3));
+    const flash = ease((m - 0.4) / 0.5) * (1 - ease((m - 1.2) / 1.6));
+    mats.forEach(mt => mt.emissiveIntensity = flash * 0.4 + (m > 0 ? 0.05 : 0));
+    holy.intensity = ease(m / 0.8) * 1.4;
+    lift.position.z = ease((m - 0.6) / 1.4) * 0.035 + (m > 0.6 ? Math.sin(t * 1.6) * 0.006 : 0);
+    rays.material.opacity = ease((m - 0.8) / 1.2) * 0.3; rays.material.rotation = t * 0.18;
+    halo.material.opacity = ease((m - 1) / 1) * (0.3 + 0.08*Math.sin(t*3));
+    rays.position.z = H * 0.66 + lift.position.z; halo.position.z = H * 0.8 + lift.position.z;
 
     pMat.opacity = ease(m / 1.2);
     for (let i = 0; i < N; i++) {
       const sd = seeds[i], k = (sd.o + t * sd.s * 0.5) % 1, a = sd.a + t * sd.w, r = sd.r * (1 - k*0.5);
-      pos[i*3] = Math.cos(a) * r; pos[i*3+1] = Math.sin(a) * r * 0.6; pos[i*3+2] = k * 1.35;
+      pos[i*3] = Math.cos(a) * r; pos[i*3+1] = Math.sin(a) * r * 0.6; pos[i*3+2] = k * 1.3;
     }
     pGeo.attributes.position.needsUpdate = true;
 
     doves.forEach(d => {
       const k = (m - 2.0 - d.delay) / 4.2;
       if (k < 0 || k > 1) { d.s.material.opacity = 0; return; }
-      d.s.position.set(d.dir * (0.08 + k * (0.55 + d.lane*0.08)), -0.05 + k * 0.25 * (d.lane % 2 ? 1 : -0.4), 0.55 + k * (0.9 + d.lane*0.12) + Math.sin(k*9 + d.lane) * 0.04);
+      d.s.position.set(d.dir * (0.08 + k * (0.55 + d.lane*0.08)), -0.05 + k * 0.25 * (d.lane % 2 ? 1 : -0.4), 0.5 + k * (0.9 + d.lane*0.12) + Math.sin(k*9 + d.lane) * 0.04);
       d.s.material.opacity = Math.min(1, k*6) * (1 - ease((k - 0.75) / 0.25));
-      d.s.scale.set(-0.2 * d.dir, 0.2 * (0.75 + 0.25*Math.abs(Math.sin(t*9 + d.lane))), 1);
+      d.s.scale.set(-0.18 * d.dir, 0.18 * (0.75 + 0.25*Math.abs(Math.sin(t*9 + d.lane))), 1);
     });
+
+    leanYaw.rotation.z = camYaw; unYaw.rotation.z = -camYaw;
+    leanTilt.rotation.x += (-camTilt - leanTilt.rotation.x) * Math.min(1, dt * 3);   // reclina para trás: o rosto vira para a câmera
+    mixer.update(dt);
   }
 
-  // Jesus sempre de frente para quem olha (gira só em volta da base)
-  const _v = new THREE.Vector3();
+  // para onde virar: a direção da câmera vista de cima do cartão
+  const _v = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _wq = new THREE.Quaternion();
   function face(camera) {
     camera.getWorldPosition(_v); walker.worldToLocal(_v);
-    const th = Math.min(1.45, Math.max(0.75, Math.atan2(-_v.y, _v.z)));
-    stand.rotation.x += (th - stand.rotation.x) * 0.15;
+    const flat = Math.hypot(_v.x, _v.y);
+    // quem olha está do lado de baixo da tela do celular: vira para lá (estável mesmo com o celular bem em cima)
+    camera.getWorldQuaternion(_q); walker.getWorldQuaternion(_wq);
+    _u.set(0, 1, 0).applyQuaternion(_q).applyQuaternion(_wq.invert());
+    if (Math.hypot(_u.x, _u.y) > 0.05) camYaw = Math.atan2(-_u.x, _u.y);   // 0 = frente para -y
+    const elev = Math.atan2(_v.z - H * 0.5, flat);       // 90° = câmera bem em cima
+    camTilt = Math.min(0.85, Math.max(0, elev - 0.5));
   }
   return { root, update, face };
 }
@@ -335,7 +353,7 @@ function beginStory() {
   const A = ARRIVE * 1000;
   msgTimer.push(setTimeout(() => { $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 350); }, A + 250));
   msgTimer.push(setTimeout(chime, A + 300));
-  msgTimer.push(setTimeout(() => $('msg').classList.add('on'), A + 4000));
+  msgTimer.push(setTimeout(() => $('msg').classList.add('on'), A + 4500));
   msgTimer.push(setTimeout(() => {
     $('cta').classList.add('on');
     let n = 8; $('count').textContent = `Abrindo o Instagram em ${n}s`;
@@ -343,7 +361,7 @@ function beginStory() {
       n--; $('count').textContent = `Abrindo o Instagram em ${n}s`;
       if (n <= 0) { clearInterval(countTimer); location.href = STORE_URL; }
     }, 1000);
-  }, A + 7000));
+  }, A + 7500));
 }
 $('go').onclick = () => { location.href = STORE_URL; };
 $('again').onclick = (ev) => { ev.preventDefault(); resetStory(); if (fallback) beginStory(); else $('scan').classList.add('on'); };
@@ -359,7 +377,9 @@ async function startAR() {
   try { ({ MindARThree } = await import('./vendor/mindar/mindar-image-three.prod.js')); }
   catch (e) { return showError('Seu navegador não conseguiu carregar a realidade aumentada.'); }
 
-  const jesusTex = await loadJesus();
+  let jesusTex;
+  try { jesusTex = await loadJesus(); }
+  catch (e) { return showError('Não consegui carregar o Mini Jesus. Confira a internet e tente de novo.'); }
   mindar = new MindARThree({ container: $('ar'), imageTargetSrc: 'assets/cartao.mind', uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.001 });
   const { renderer, scene, camera } = mindar;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
