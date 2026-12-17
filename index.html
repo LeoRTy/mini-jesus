@@ -59,6 +59,12 @@
   #cta .btn { margin-top: 6px; display: inline-flex; align-items: center; gap: 10px; }
   #cta .count { display: block; margin-top: 10px; font-size: 12px; opacity: .8; }
   #cta a.again { color: var(--gold); font-size: 13px; font-weight: 600; display: inline-block; margin-top: 8px; text-decoration: none; }
+  #lost { position: fixed; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 12; margin: 0; font-size: 12px; white-space: nowrap; opacity: 0; transition: opacity .5s; pointer-events: none; }
+  #lost.on { opacity: 1; }
+  #msgMin { position: absolute; top: 6px; right: 10px; width: 30px; height: 30px; border: 0; background: transparent; color: var(--gold); font: 700 22px 'Montserrat', sans-serif; cursor: pointer; }
+  #msg.mini { padding: 10px 14px; width: auto; }
+  #msg.mini .l1, #msg.mini .l2, #msg.mini .again, #msg.mini #msgMin { display: none; }
+  #msg.mini #cta .btn { margin-top: 0; }
   #flash { position: fixed; inset: 0; z-index: 9; pointer-events: none; background: radial-gradient(circle at 50% 50%, rgba(255,240,200,.85), rgba(255,220,150,0) 60%); opacity: 0; transition: opacity .9s; }
   #flash.on { opacity: 1; transition: opacity .25s; }
 </style>
@@ -86,7 +92,9 @@
 <div id="scan"><div class="frame"><i></i><i></i><i></i><i></i></div><div class="pill">Aponte para o cartão do Mini Jesus</div></div>
 <div id="help"><small>Não está aparecendo? Aproxime e deixe o cartão bem iluminado.</small><button class="btn ghost" id="noCard" style="pointer-events:auto">Ver sem o cartão</button></div>
 
+<div id="lost" class="pill">Aponte de novo para o cartão para ele ficar no lugar</div>
 <div id="msg">
+  <button id="msgMin" aria-label="Minimizar">–</button>
   <div class="l1">Que o Natal renove a fé<br>e a união da sua família</div>
   <div class="l2">Feliz Natal!</div>
   <div id="cta">
@@ -213,9 +221,7 @@ function buildMiracle(gltf) {
   const walker = new THREE.Group(); base.add(walker);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   shadow.scale.set(1, 0.7, 1); shadow.position.z = 0.002; walker.add(shadow);
-  // quando o celular está bem em cima do cartão, ele inclina um pouco para quem olha (senão só se vê o topo da cabeça)
-  const leanYaw = new THREE.Group(), leanTilt = new THREE.Group(), unYaw = new THREE.Group();
-  walker.add(leanYaw); leanYaw.add(leanTilt); leanTilt.add(unYaw);
+  const unYaw = new THREE.Group(); walker.add(unYaw);
   const yaw = new THREE.Group(); unYaw.add(yaw);     // para onde ele olha (gira em volta do eixo z)
   const lift = new THREE.Group(); yaw.add(lift);     // flutua um pouquinho na luz
   const model = SkeletonUtils.clone(gltf.scene);
@@ -252,10 +258,10 @@ function buildMiracle(gltf) {
   });
 
   const START_X = -1.35;
-  let lastT = 0, waved = false, arrived = false, stepN = 0, camYaw = 0, camTilt = 0;
+  let lastT = 0, waved = false, arrived = false, stepN = 0, camYaw = 0, fixedYaw = null;
 
   function reset() {
-    mixer.stopAllAction(); waved = false; arrived = false; stepN = 0; lastT = 0;
+    mixer.stopAllAction(); waved = false; arrived = false; stepN = 0; lastT = 0; fixedYaw = null;
     walkA.reset().play(); yaw.rotation.z = Math.PI / 2;
   }
   reset();
@@ -278,7 +284,8 @@ function buildMiracle(gltf) {
 
     /* 2) chega, para e vira de frente para quem olha */
     if (t >= WALK && !arrived) { arrived = true; waveA.reset().play(); waveA.paused = true; walkA.crossFadeTo(waveA, 0.45, false); }   // fica parado na pose inicial do aceno
-    if (t >= WALK) yaw.rotation.z = lerpAng(yaw.rotation.z, camYaw, Math.min(1, dt * 4));
+    if (t >= WALK && fixedYaw === null) fixedYaw = camYaw;
+    if (t >= WALK) yaw.rotation.z = lerpAng(yaw.rotation.z, fixedYaw, Math.min(1, dt * 4));
 
     /* 3) o milagre */
     const m = t - ARRIVE;
@@ -318,8 +325,6 @@ function buildMiracle(gltf) {
       d.s.scale.set(-0.18 * d.dir, 0.18 * (0.75 + 0.25*Math.abs(Math.sin(t*9 + d.lane))), 1);
     });
 
-    leanYaw.rotation.z = camYaw; unYaw.rotation.z = -camYaw;
-    leanTilt.rotation.x += (-camTilt - leanTilt.rotation.x) * Math.min(1, dt * 3);   // reclina para trás: o rosto vira para a câmera
     mixer.update(dt);
   }
 
@@ -332,8 +337,6 @@ function buildMiracle(gltf) {
     camera.getWorldQuaternion(_q); walker.getWorldQuaternion(_wq);
     _u.set(0, 1, 0).applyQuaternion(_q).applyQuaternion(_wq.invert());
     if (Math.hypot(_u.x, _u.y) > 0.05) camYaw = Math.atan2(-_u.x, _u.y);   // 0 = frente para -y
-    const elev = Math.atan2(_v.z - H * 0.5, flat);       // 90° = câmera bem em cima
-    camTilt = Math.min(0.85, Math.max(0, elev - 0.5));
   }
   return { root, update, face };
 }
@@ -343,7 +346,7 @@ let mindar, miracle, startTime = null, msgTimer = [], fallback = false, countTim
 
 function resetStory() {
   startTime = null; msgTimer.forEach(clearTimeout); msgTimer = []; clearInterval(countTimer);
-  $('msg').classList.remove('on'); $('cta').classList.remove('on'); $('count').textContent = '';
+  $('msg').classList.remove('on', 'mini'); $('cta').classList.remove('on'); $('count').textContent = '';
 }
 function beginStory() {
   if (startTime !== null) return;
@@ -356,14 +359,11 @@ function beginStory() {
   msgTimer.push(setTimeout(() => $('msg').classList.add('on'), A + 4500));
   msgTimer.push(setTimeout(() => {
     $('cta').classList.add('on');
-    let n = 8; $('count').textContent = `Abrindo o Instagram em ${n}s`;
-    countTimer = setInterval(() => {
-      n--; $('count').textContent = `Abrindo o Instagram em ${n}s`;
-      if (n <= 0) { clearInterval(countTimer); location.href = STORE_URL; }
-    }, 1000);
   }, A + 7500));
 }
 $('go').onclick = () => { location.href = STORE_URL; };
+$('msgMin').onclick = () => $('msg').classList.add('mini');
+$('msg').onclick = (ev) => { if ($('msg').classList.contains('mini') && ev.target.closest('#go') === null) $('msg').classList.remove('mini'); };
 $('again').onclick = (ev) => { ev.preventDefault(); resetStory(); if (fallback) beginStory(); else $('scan').classList.add('on'); };
 
 function showError(txt) {
@@ -380,7 +380,7 @@ async function startAR() {
   let jesusTex;
   try { jesusTex = await loadJesus(); }
   catch (e) { return showError('Não consegui carregar o Mini Jesus. Confira a internet e tente de novo.'); }
-  mindar = new MindARThree({ container: $('ar'), imageTargetSrc: 'assets/cartao.mind', uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0001, filterBeta: 0.001 });
+  mindar = new MindARThree({ container: $('ar'), imageTargetSrc: 'assets/cartao.mind', uiLoading: 'no', uiScanning: 'no', uiError: 'no', filterMinCF: 0.0005, filterBeta: 0.01, missTolerance: 30 });
   const { renderer, scene, camera } = mindar;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   miracle = buildMiracle(jesusTex);
@@ -395,8 +395,16 @@ async function startAR() {
   $('scan').classList.add('on');
   setTimeout(() => { if (startTime === null) $('help').classList.add('on'); }, 9000);
 
+  const lastMatrix = new THREE.Matrix4(); let haveMatrix = false, lostSince = 0;
   renderer.setAnimationLoop(() => {
-    if (startTime !== null) { miracle.update((performance.now() - startTime) / 1000); miracle.face(camera); }
+    // perdeu o cartão de vista? continua mostrando o Jesus onde ele estava, em vez de sumir
+    if (anchor.visible) { lastMatrix.copy(anchor.group.matrix); haveMatrix = true; lostSince = 0; $('lost').classList.remove('on'); }
+    else if (haveMatrix && startTime !== null) {
+      anchor.group.matrix.copy(lastMatrix); anchor.group.visible = true;
+      if (!lostSince) lostSince = performance.now();
+      if (performance.now() - lostSince > 1500) $('lost').classList.add('on');
+    }
+    if (startTime !== null) { miracle.update((performance.now() - startTime) / 1000); if (anchor.visible) miracle.face(camera); }
     renderer.render(scene, camera);
   });
 }
