@@ -101,8 +101,8 @@
 
 <script type="module">
 import * as THREE from './vendor/three/three.module.min.js';
-import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js';
-import * as SkeletonUtils from './vendor/three/addons/utils/SkeletonUtils.js';
+import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js?v=3';
+import * as SkeletonUtils from './vendor/three/addons/utils/SkeletonUtils.js?v=3';
 
 const STORE_URL = 'https://www.instagram.com/lrtsolucoes3d/';
 const $ = id => document.getElementById(id);
@@ -158,7 +158,7 @@ const doveTex = canvasTex(256, 256, (g) => {
   g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(48, -7, 2.6, 0, Math.PI*2); g.fill(); // olho
 });
 let gltfPromise = null;
-const loadJesus = () => gltfPromise || (gltfPromise = new GLTFLoader().loadAsync('assets/jesus.glb'));
+const loadJesus = () => gltfPromise || (gltfPromise = new GLTFLoader().loadAsync('assets/jesus.glb?v=3'));
 
 /* ---------- som suave de sinos ---------- */
 let actx;
@@ -374,8 +374,8 @@ async function startAR() {
   $('intro').classList.add('loading');
   try { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {}
   let MindARThree;
-  try { ({ MindARThree } = await import('./vendor/mindar/mindar-image-three.prod.js')); }
-  catch (e) { return showError('Seu navegador não conseguiu carregar a realidade aumentada.'); }
+  try { ({ MindARThree } = await import('./vendor/mindar/mindar-image-three.prod.js?v=3')); }
+  catch (e) { return showError('Seu navegador não conseguiu carregar a realidade aumentada. (' + (e && e.message || e) + ')'); }
 
   let jesusTex;
   try { jesusTex = await loadJesus(); }
