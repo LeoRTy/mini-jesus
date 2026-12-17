@@ -161,13 +161,15 @@ const doveTex = canvasTex(256, 256, (g) => {
   g.beginPath(); g.moveTo(-14, 2); g.bezierCurveTo(-40, -60, -10, -105, 18, -118); g.bezierCurveTo(10, -80, 22, -40, 20, 4); g.fill(); // asa
   g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(48, -7, 2.6, 0, Math.PI*2); g.fill(); // olho
 });
-function loadJesus() {
+function loadImg(src, w, h) {
   return new Promise(res => {
     const img = new Image();
-    img.onload = () => res(canvasTex(512, 922, (g, w, h) => g.drawImage(img, 0, 0, w, h)));
-    img.src = 'assets/jesus.svg';
+    img.onload = () => res(canvasTex(w, h, (g, W, H) => g.drawImage(img, 0, 0, W, H)));
+    img.src = src;
   });
 }
+const loadJesus = () => Promise.all([loadImg('assets/jesus-corpo.svg', 512, 922), loadImg('assets/pe.svg', 128, 128)])
+  .then(([body, foot]) => ({ body, foot }));
 
 /* ---------- som suave de sinos ---------- */
 let actx;
@@ -187,95 +189,132 @@ function chime() {
   } catch (e) {}
 }
 
-/* ---------- cena do milagre (unidades: largura do cartão = 1) ---------- */
-function buildMiracle(jesusTex) {
+/* ---------- cena (unidades: largura do cartão = 1) ---------- */
+const WALK = 3.4;          // segundos andando até o cartão
+const HOP = 0.6;           // pulinho para subir no cartão
+const ARRIVE = WALK + HOP; // quando começa o milagre
+function buildMiracle(tex) {
   const root = new THREE.Group();
-  const add = (m) => { root.add(m); return m; };
   const additive = (map, opacity = 1) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t*t*(3 - 2*t);
+  const clamp = t => Math.min(1, Math.max(0, t));
 
   const base = new THREE.Group(); base.position.set(0, -0.1, 0); base.scale.setScalar(0.66); root.add(base);
 
+  // luz no cartão
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), additive(glowTex, 0)); glow.position.z = 0.004; base.add(glow);
   const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), additive(ringTex, 0)); r.position.z = 0.006; base.add(r); return r; });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 1.7, 48, 1, true), additive(beamTex, 0)); beam.rotation.x = Math.PI/2; beam.position.z = 0.85; base.add(beam);
 
-  const beamGeo = new THREE.CylinderGeometry(0.2, 0.32, 1.7, 48, 1, true);
-  const beam = new THREE.Mesh(beamGeo, additive(beamTex, 0)); beam.rotation.x = Math.PI/2; beam.position.z = 0.85; base.add(beam);
+  // pegadas douradas
+  const prints = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.13), additive(glowTex, 0)); m.position.z = 0.003; base.add(m); return { m, born: -99 }; });
+  let pi = 0;
+  const stamp = (x, y, t) => { const p = prints[pi++ % prints.length]; p.m.position.x = x; p.m.position.y = y; p.born = t; };
 
-  // Jesus de pé, levemente inclinado para trás para ficar bem visível
-  const H = 0.92, W = H * 400/720;
-  const stand = new THREE.Group(); stand.rotation.x = 1.2; base.add(stand);
-  const rays = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), additive(raysTex, 0)); rays.renderOrder = 1; rays.position.set(0, H*0.62, -0.03); stand.add(rays);
-  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), additive(glowTex, 0)); halo.renderOrder = 2; halo.position.set(0, H*0.74, -0.02); stand.add(halo);
-  const jGeo = new THREE.PlaneGeometry(W, H); jGeo.translate(0, H/2, 0);
-  const jMat = new THREE.MeshBasicMaterial({ map: jesusTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const jesus = new THREE.Mesh(jGeo, jMat); jesus.renderOrder = 10; stand.add(jesus);
-  const aura = new THREE.Mesh(jGeo, additive(jesusTex, 0)); aura.scale.setScalar(1.04); aura.position.z = -0.005; aura.renderOrder = 3; stand.add(aura);
+  // Jesus: walker anda pela mesa; stand inclina de frente para a câmera
+  const H = 0.92, W = H * 400/720, u = H / 720;
+  const walker = new THREE.Group(); base.add(walker);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  shadow.scale.set(1, 0.45, 1); shadow.position.z = 0.002; walker.add(shadow);
+  const stand = new THREE.Group(); stand.rotation.x = 1.2; walker.add(stand);
+  const rays = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), additive(raysTex, 0)); rays.position.set(0, H*0.62, -0.03); rays.renderOrder = 1; stand.add(rays);
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), additive(glowTex, 0)); halo.position.set(0, H*0.74, -0.02); halo.renderOrder = 2; stand.add(halo);
 
-  // brilhos dourados subindo
+  const lift = new THREE.Group(); stand.add(lift);            // sobe ao ser iluminado
+  const pivot = new THREE.Group(); lift.add(pivot);           // balanço do corpo ao andar
+  const bGeo = new THREE.PlaneGeometry(W, H); bGeo.translate(0, H/2, 0);
+  const bMat = new THREE.MeshBasicMaterial({ map: tex.body, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(bGeo, bMat); body.renderOrder = 10; pivot.add(body);
+  const aura = new THREE.Mesh(bGeo, additive(tex.body, 0)); aura.scale.setScalar(1.04); aura.position.z = -0.005; aura.renderOrder = 3; pivot.add(aura);
+  const fGeo = new THREE.PlaneGeometry(70*u, 70*u);
+  const feet = [-43, 41].map(dx => {
+    const m = new THREE.Mesh(fGeo, new THREE.MeshBasicMaterial({ map: tex.foot, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    m.renderOrder = 9; m.position.set(dx*u, 57*u, -0.003); lift.add(m); return { m, x: dx*u, y: 57*u };
+  });
+
+  // brilhos subindo
   const N = 220, pos = new Float32Array(N*3), seeds = [];
   for (let i = 0; i < N; i++) seeds.push({ a: Math.random()*Math.PI*2, r: 0.12 + Math.random()*0.42, s: 0.15 + Math.random()*0.35, o: Math.random(), w: (Math.random() - .5) * 1.4 });
   const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const pMat = new THREE.PointsMaterial({ map: sparkTex, size: 0.045, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const sparks = new THREE.Points(pGeo, pMat); base.add(sparks);
+  base.add(new THREE.Points(pGeo, pMat));
 
   // pombas
   const doves = [0, 1, 2, 3].map(i => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: doveTex, transparent: true, opacity: 0, depthWrite: false }));
-    s.scale.set(0.2, 0.2, 1); base.add(s);
-    return { s, dir: i % 2 ? 1 : -1, delay: i * 0.45, lane: i };
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: doveTex, transparent: true, opacity: 0, depthWrite: false }));
+    sp.scale.set(0.2, 0.2, 1); base.add(sp);
+    return { s: sp, dir: i % 2 ? 1 : -1, delay: i * 0.45, lane: i };
   });
 
-  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t*t*(3 - 2*t);
+  const START_X = -1.25;
+  let lastSin = 0;
 
-  function update(t) { // t em segundos desde o início
-    const e0 = ease(t / 0.8);
-    glow.material.opacity = e0 * (0.75 + 0.2*Math.sin(t*2.2));
-    glow.scale.setScalar(0.6 + 0.4*e0);
+  function update(t) {
+    /* 1) entra pela lateral e anda até o cartão */
+    const p = clamp(t / WALK);
+    const f = p < 0.85 ? p / 0.85 * 0.92 : 0.92 + 0.08 * ease((p - 0.85) / 0.15);
+    const x = START_X * (1 - f);
+    walker.position.x = x;
+    const walking = t < WALK;
+    const ph = t * Math.PI * 2 * 1.7;
+    const sn = walking ? Math.sin(ph) : 0;
+    const appear = ease(t / 0.35);
+    bMat.opacity = appear; feet.forEach(f => f.m.material.opacity = appear);
+    shadow.material.opacity = 0.28 * appear;
+
+    feet[0].m.position.y = feet[0].y + Math.max(0, sn) * 0.07*H;
+    feet[1].m.position.y = feet[1].y + Math.max(0, -sn) * 0.07*H;
+    feet[0].m.position.x = feet[0].x + (walking ? Math.cos(ph) * 0.02*H : 0);
+    feet[1].m.position.x = feet[1].x - (walking ? Math.cos(ph) * 0.02*H : 0);
+    pivot.position.y = walking ? Math.abs(Math.sin(ph)) * 0.03*H : 0;
+    pivot.rotation.z = walking ? Math.sin(ph) * 0.07 : pivot.rotation.z * 0.9;
+    if (walking && Math.sign(sn) !== Math.sign(lastSin) && Math.abs(sn) < 0.5) stamp(x + (sn > 0 ? feet[1].x : feet[0].x), -0.02, t);
+    lastSin = sn;
+    prints.forEach(pr => { const k = (t - pr.born) / 1.6; pr.m.material.opacity = k >= 0 && k < 1 ? (1 - k) * 0.85 : 0; });
+
+    /* 2) pulinho para subir no cartão */
+    const hk = clamp((t - WALK) / HOP);
+    walker.position.z = t > WALK && t < ARRIVE ? Math.sin(Math.PI * hk) * 0.14 : 0;
+
+    /* 3) o milagre */
+    const m = t - ARRIVE;
+    const e0 = ease(m / 0.8);
+    glow.material.opacity = e0 * (0.75 + 0.2*Math.sin(t*2.2)); glow.scale.setScalar(0.6 + 0.4*e0);
     rings.forEach((r, i) => {
-      const k = ((t - i*0.7) % 2.1) / 2.1;
-      r.visible = t > i*0.7;
-      r.scale.setScalar(0.25 + k*1.1); r.material.opacity = (1 - k) * 0.8 * e0;
+      const k = (((m - i*0.7) % 2.1) + 2.1) % 2.1 / 2.1;
+      r.visible = m > i*0.7; r.scale.setScalar(0.25 + k*1.1); r.material.opacity = (1 - k) * 0.8 * e0;
     });
-    const eb = ease((t - 0.4) / 1.0);
-    beam.material.opacity = eb * (t < 3.2 ? 1 : Math.max(0.25, 1 - (t - 3.2)*0.4));
-    beam.scale.set(1, eb, 1); beam.position.z = 1.7 - 0.85*eb;
+    const eb = ease(m / 1.0);
+    beam.material.opacity = eb * (m < 2.6 ? 1 : Math.max(0.25, 1 - (m - 2.6)*0.4));
+    beam.scale.set(1, Math.max(eb, 0.001), 1); beam.position.z = 1.7 - 0.85*eb;
     beamTex.offset.y = -t * 0.25;
 
-    const ej = ease((t - 1.4) / 1.4);
-    jMat.opacity = ej;
-    aura.material.opacity = (1 - ease((t - 2.4) / 1.2)) * ej * 0.9;
-    const bob = Math.sin(t * 1.6) * 0.012;
-    jesus.position.y = (1 - ej) * -0.25 + bob; aura.position.y = jesus.position.y;
-    jesus.scale.setScalar(0.75 + 0.25*ej); aura.scale.setScalar((0.75 + 0.25*ej) * 1.04);
-    rays.material.opacity = ease((t - 1.8) / 1.2) * 0.38; rays.rotation.z = t * 0.18;
-    halo.material.opacity = ease((t - 2) / 1) * (0.4 + 0.12*Math.sin(t*3));
+    aura.material.opacity = ease((m - 0.6) / 0.6) * (1 - ease((m - 1.6) / 1.4)) * 0.9;
+    lift.position.y = ease((m - 0.8) / 1.6) * 0.07 + (m > 0.8 ? Math.sin(t * 1.6) * 0.012 : 0);
+    rays.material.opacity = ease((m - 0.8) / 1.2) * 0.38; rays.rotation.z = t * 0.18;
+    halo.material.opacity = ease((m - 1) / 1) * (0.4 + 0.12*Math.sin(t*3));
 
-    pMat.opacity = ease((t - 0.2) / 1.2);
+    pMat.opacity = ease(m / 1.2);
     for (let i = 0; i < N; i++) {
-      const sd = seeds[i], k = (sd.o + t * sd.s * 0.5) % 1, a = sd.a + t * sd.w;
-      const r = sd.r * (1 - k*0.5);
+      const sd = seeds[i], k = (sd.o + t * sd.s * 0.5) % 1, a = sd.a + t * sd.w, r = sd.r * (1 - k*0.5);
       pos[i*3] = Math.cos(a) * r; pos[i*3+1] = Math.sin(a) * r * 0.6; pos[i*3+2] = k * 1.35;
     }
     pGeo.attributes.position.needsUpdate = true;
 
     doves.forEach(d => {
-      const k = (t - 3.0 - d.delay) / 4.2;
+      const k = (m - 2.0 - d.delay) / 4.2;
       if (k < 0 || k > 1) { d.s.material.opacity = 0; return; }
-      const x = d.dir * (0.08 + k * (0.55 + d.lane*0.08));
-      const z = 0.55 + k * (0.9 + d.lane*0.12) + Math.sin(k*9 + d.lane) * 0.04;
-      const y = -0.05 + k * 0.25 * (d.lane % 2 ? 1 : -0.4);
-      d.s.position.set(x, y, z);
+      d.s.position.set(d.dir * (0.08 + k * (0.55 + d.lane*0.08)), -0.05 + k * 0.25 * (d.lane % 2 ? 1 : -0.4), 0.55 + k * (0.9 + d.lane*0.12) + Math.sin(k*9 + d.lane) * 0.04);
       d.s.material.opacity = Math.min(1, k*6) * (1 - ease((k - 0.75) / 0.25));
-      const flap = 0.75 + 0.25*Math.abs(Math.sin(t*9 + d.lane));
-      d.s.scale.set(0.2 * d.dir * -1, 0.2 * flap, 1);
+      d.s.scale.set(-0.2 * d.dir, 0.2 * (0.75 + 0.25*Math.abs(Math.sin(t*9 + d.lane))), 1);
     });
   }
+
   // Jesus sempre de frente para quem olha (gira só em volta da base)
   const _v = new THREE.Vector3();
   function face(camera) {
-    camera.getWorldPosition(_v); base.worldToLocal(_v);
-    let th = Math.atan2(-_v.y, _v.z);
-    th = Math.min(1.45, Math.max(0.75, th));
+    camera.getWorldPosition(_v); walker.worldToLocal(_v);
+    const th = Math.min(1.45, Math.max(0.75, Math.atan2(-_v.y, _v.z)));
     stand.rotation.x += (th - stand.rotation.x) * 0.15;
   }
   return { root, update, face };
@@ -292,10 +331,11 @@ function beginStory() {
   if (startTime !== null) return;
   startTime = performance.now();
   $('scan').classList.remove('on'); $('help').classList.remove('on');
-  $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 350);
   if (navigator.vibrate) navigator.vibrate(40);
-  msgTimer.push(setTimeout(chime, 1300));
-  msgTimer.push(setTimeout(() => $('msg').classList.add('on'), 5200));
+  const A = ARRIVE * 1000;
+  msgTimer.push(setTimeout(() => { $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 350); }, A + 250));
+  msgTimer.push(setTimeout(chime, A + 300));
+  msgTimer.push(setTimeout(() => $('msg').classList.add('on'), A + 4000));
   msgTimer.push(setTimeout(() => {
     $('cta').classList.add('on');
     let n = 8; $('count').textContent = `Abrindo o Instagram em ${n}s`;
@@ -303,7 +343,7 @@ function beginStory() {
       n--; $('count').textContent = `Abrindo o Instagram em ${n}s`;
       if (n <= 0) { clearInterval(countTimer); location.href = STORE_URL; }
     }, 1000);
-  }, 8200));
+  }, A + 7000));
 }
 $('go').onclick = () => { location.href = STORE_URL; };
 $('again').onclick = (ev) => { ev.preventDefault(); resetStory(); if (fallback) beginStory(); else $('scan').classList.add('on'); };
@@ -363,7 +403,7 @@ function startPreview(withCamera) {
     $('ar').style.background = 'radial-gradient(ellipse at 50% 30%, #2a3f7a, #0f1f45 70%)';
     $('ar').appendChild(renderer.domElement);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.01, 50);
-    camera.position.set(0, -2.1, 1.25); camera.lookAt(0, 0, 0.45);
+    camera.position.set(0, -2.6, 1.5); camera.lookAt(0, 0, 0.45);
     camera.up.set(0, 0, 1); camera.lookAt(0, 0, 0.45);
     miracle = buildMiracle(tex); scene.add(miracle.root);
     const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.TextureLoader().load('assets/cartao-alvo.jpg', t => t.colorSpace = THREE.SRGBColorSpace) }));
